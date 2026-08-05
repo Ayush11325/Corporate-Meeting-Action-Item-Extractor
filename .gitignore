@@ -1,0 +1,17 @@
+# Ignore SQLite Databases (Contains sensitive saved meeting data)
+*.db
+*.sqlite3
+meeting_actions.db
+
+# Ignore User Uploaded Audio files
+uploads/
+*.mp3
+*.wav
+
+# Ignore System & Virtual Environment Files
+__pycache__/
+*.pyc
+.env
+venv/
+.vscode/
+.idea/

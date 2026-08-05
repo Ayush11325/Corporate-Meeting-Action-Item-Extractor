@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Audio & Transcript Meeting Action Extractor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --accent: #06b6d4;
+            --bg-dark: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 40px 20px 20px 20px;
+            position: relative;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ambient-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            overflow: hidden;
+        }
+
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(90px);
+            opacity: 0.45;
+            animation: float 18s infinite ease-in-out alternate;
+        }
+
+        .orb-1 { width: 450px; height: 450px; background: #6366f1; top: -100px; left: -100px; }
+        .orb-2 { width: 500px; height: 500px; background: #ec4899; bottom: -150px; right: -100px; animation-delay: -5s; }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(60px, 80px) scale(1.1); }
+            100% { transform: translate(-40px, 40px) scale(0.95); }
+        }
+
+        .container { max-width: 1050px; margin: 0 auto; flex: 1; width: 100%; }
+
+        .header { text-align: center; margin-bottom: 35px; }
+        .header h1 {
+            font-size: 2.4rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #ffffff 0%, #a5b4fc 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .card-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #fff;
+        }
+
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-size: 0.9rem; color: var(--text-muted); }
+
+        input[type="text"], textarea {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+            padding: 14px;
+            color: #fff;
+            font-size: 0.95rem;
+            outline: none;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(135deg, var(--primary) 0%, #4338ca 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .btn-pdf { background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); }
+        .btn-excel { background: linear-gradient(135deg, #10b981 0%, #047857 100%); }
+        .btn-mic { background: #06b6d4; padding: 10px 14px; border-radius: 50%; cursor: pointer; border: none; color: white; margin-left: 8px; }
+        .btn-audio { background: #8b5cf6; padding: 8px 16px; border-radius: 8px; cursor: pointer; border: none; color: white; font-size: 0.85rem; font-weight: 600; }
+
+        .actions-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 14px; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+        th { background: rgba(15, 23, 42, 0.5); color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; }
+
+        .badge {
+            display: inline-block;
+            background: rgba(6, 182, 212, 0.15);
+            color: var(--accent);
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .history-item { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+        .history-link { color: var(--accent); text-decoration: none; font-weight: 500; margin-left: 10px; }
+
+        /* Chatbot Window Styling */
+        .chat-box { background: rgba(15, 23, 42, 0.8); border-radius: 10px; padding: 15px; height: 180px; overflow-y: auto; margin-bottom: 12px; border: 1px solid var(--card-border); }
+        .chat-msg { margin-bottom: 10px; font-size: 0.9rem; }
+        .user-msg { color: var(--accent); text-align: right; }
+        .bot-msg { color: #a5b4fc; }
+
+        /* Footer Copyright Section */
+        .footer {
+            text-align: center;
+            padding: 20px 0 10px 0;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            border-top: 1px solid var(--card-border);
+            margin-top: 40px;
+        }
+        .footer span {
+            color: #a5b4fc;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ambient-bg">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>Corporate Meeting Action Item Extractor</h1>
+            <p>NLP-Powered Transcript Analysis, Speech Voice Narrator & AI Chatbot</p>
+        </div>
+
+        <!-- Input Section -->
+        <div class="glass-card">
+            <div class="card-title">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span>Process Meeting Transcript</span>
+            </div>
+            
+            <div class="form-group">
+                <label for="title">Meeting Title</label>
+                <input type="text" id="title" placeholder="e.g. Q3 Sprint Planning & Deployment">
+            </div>
+
+            <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <label for="transcript">Meeting Transcript (Text Log / Mic / Upload MP3)</label>
+                    <div style="display:flex; align-items:center;">
+                        <input type="file" id="audioUpload" accept="audio/*" style="display:none;" onchange="handleAudioUpload(this)">
+                        <button class="btn-audio" onclick="document.getElementById('audioUpload').click()"><i class="fa-solid fa-file-audio"></i> Upload Audio</button>
+                        <button class="btn-mic" id="micBtn" onclick="toggleSpeechRecognition()" title="Click to Speak / Stop">
+                            <i class="fa-solid fa-microphone" id="micIcon"></i>
+                        </button>
+                    </div>
+                </div>
+                <textarea id="transcript" rows="5" placeholder="Paste or click microphone to speak transcript... e.g. Ayush will deploy the backend API by next Monday. Shilpi needs to prepare the presentation before Friday."></textarea>
+            </div>
+
+            <button class="btn" onclick="processMeeting()">
+                <i class="fa-solid fa-cpu"></i> Run NLP Action Extraction
+            </button>
+        </div>
+
+        <!-- Output Results Section -->
+        <div class="glass-card" id="resultsCard" style="display:none;">
+            <div class="actions-bar">
+                <div class="card-title" style="margin-bottom:0;">
+                    <i class="fa-solid fa-list-check"></i>
+                    <span id="resTitle">Extracted Actions</span>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn" onclick="speakResultsManually()" style="background:#8b5cf6;">
+                        <i class="fa-solid fa-volume-high"></i> Speak Tasks
+                    </button>
+                    <button class="btn" onclick="stopVoice()" style="background:#ef4444;">
+                        <i class="fa-solid fa-volume-xmark"></i> Stop Voice
+                    </button>
+                    <a id="pdfBtn" href="#" class="btn btn-pdf" target="_blank"><i class="fa-solid fa-file-pdf"></i> PDF MoM</a>
+                    <a id="excelBtn" href="#" class="btn btn-excel" target="_blank"><i class="fa-solid fa-file-excel"></i> Excel Matrix</a>
+                </div>
+            </div>
+
+            <div style="overflow-x:auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Assignee</th>
+                            <th>Extracted Action Item</th>
+                            <th>Detected Deadline</th>
+                        </tr>
+                    </thead>
+                    <tbody id="actionTableBody"></tbody>
+                </table>
+            </div>
+
+            <!-- AI Chatbot Assistant Section -->
+            <div style="margin-top: 25px; border-top: 1px solid var(--card-border); padding-top: 15px;">
+                <div class="card-title"><i class="fa-solid fa-robot"></i> Talk to Meeting AI Assistant</div>
+                <div class="chat-box" id="chatBox">
+                    <div class="chat-msg bot-msg">Hello! Ask me any question about this meeting's tasks or summary.</div>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <input type="text" id="chatQuery" placeholder="e.g., What tasks are assigned to Ayush?" onkeypress="if(event.key==='Enter') sendChatMessage()">
+                    <button class="btn" onclick="sendChatMessage()">Ask AI</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- History Section -->
+        <div class="glass-card">
+            <div class="actions-bar" style="margin-bottom: 15px;">
+                <div class="card-title" style="margin-bottom:0;">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Previous Meetings History</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <label style="color:var(--text-muted); font-size:0.85rem; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                        <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" style="width:16px; height:16px; cursor:pointer;">
+                        <span>Select All</span>
+                    </label>
+                    <button class="btn btn-pdf" onclick="deleteSelected()" style="padding: 8px 16px; font-size: 0.85rem;">
+                        <i class="fa-solid fa-trash-can"></i> Delete Selected
+                    </button>
+                </div>
+            </div>
+            <div id="historyLogs"></div>
+        </div>
+    </div>
+
+    <!-- Footer Copyright Section -->
+    <footer class="footer">
+        <p>© 2026 <span>Ayush Kumar</span> | NLP Minor Project. All Rights Reserved.</p>
+    </footer>
+
+    <script>
+        let currentMeetingId = null;
+        let isRecognizing = false;
+        let recognition = null;
+        let lastSpeechText = "";
+
+        // Get System Voices
+        let voices = [];
+        function loadVoices() {
+            voices = window.speechSynthesis.getVoices();
+        }
+        if ('speechSynthesis' in window) {
+            loadVoices();
+            window.speechSynthesis.onvoiceschanged = loadVoices;
+        }
+
+        // 1. MALE VOICE FUNCTION (Used for "Speak Tasks" / Extracted Actions)
+        function speakMaleText(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                let cleanText = text.replace(/<[^>]*>?/gm, '').replace(/[*#]/g, '');
+                
+                const utterance = new SpeechSynthesisUtterance(cleanText);
+                utterance.rate = 0.95;
+                utterance.pitch = 0.85; // Lower pitch for male voice effect
+
+                // Select male voice if available in system
+                const maleVoice = voices.find(v => v.name.includes('Male') || v.name.includes('David') || v.name.includes('George') || v.name.includes('Mark'));
+                if (maleVoice) {
+                    utterance.voice = maleVoice;
+                }
+
+                setTimeout(() => { window.speechSynthesis.speak(utterance); }, 100);
+            }
+        }
+
+        // 2. FEMALE VOICE FUNCTION (Used for Chatbot AI Assistant)
+        function speakFemaleText(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                let cleanText = text.replace(/<[^>]*>?/gm, '').replace(/[*#]/g, '');
+                
+                const utterance = new SpeechSynthesisUtterance(cleanText);
+                utterance.rate = 1.0;
+                utterance.pitch = 1.2; // Higher pitch for female voice effect
+
+                // Select female voice if available in system
+                const femaleVoice = voices.find(v => v.name.includes('Female') || v.name.includes('Zira') || v.name.includes('Hazel') || v.name.includes('Susan') || v.name.includes('Samantha') || v.name.includes('Google UK English Female'));
+                if (femaleVoice) {
+                    utterance.voice = femaleVoice;
+                }
+
+                setTimeout(() => { window.speechSynthesis.speak(utterance); }, 100);
+            }
+        }
+
+        // Stop Voice Control
+        function stopVoice() {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        // Speech-to-Text Microphone Engine
+        function toggleSpeechRecognition() {
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                alert("Please use Google Chrome for Speech Recognition.");
+                return;
+            }
+
+            const micBtn = document.getElementById('micBtn');
+            const micIcon = document.getElementById('micIcon');
+
+            if (isRecognizing && recognition) {
+                recognition.stop();
+                isRecognizing = false;
+                micIcon.style.color = '#fff';
+                micBtn.style.background = '#06b6d4';
+                return;
+            }
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                isRecognizing = true;
+                micIcon.style.color = '#fff';
+                micBtn.style.background = '#ef4444';
+            };
+
+            recognition.onresult = (event) => {
+                let transcriptText = "";
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    transcriptText += event.results[i][0].transcript + " ";
+                }
+                document.getElementById('transcript').value += " " + transcriptText.trim();
+            };
+
+            recognition.onerror = () => {
+                isRecognizing = false;
+                micBtn.style.background = '#06b6d4';
+            };
+
+            recognition.onend = () => {
+                isRecognizing = false;
+                micIcon.style.color = '#fff';
+                micBtn.style.background = '#06b6d4';
+            };
+
+            recognition.start();
+        }
+
+        // Handle Audio Upload Simulation
+        function handleAudioUpload(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const textarea = document.getElementById('transcript');
+            textarea.value = `Amit will deploy the backend API by next Monday. Rahul needs to prepare the presentation before Friday. Shilpi must complete the UI dashboard design by tomorrow. Ayush will perform security testing before deployment.`;
+        }
+
+        // Manual Speak Button Trigger (MALE VOICE)
+        function speakResultsManually() {
+            if (lastSpeechText && lastSpeechText.trim() !== "") {
+                speakMaleText(lastSpeechText);
+            } else {
+                const tbody = document.getElementById('actionTableBody');
+                const textToSpeak = tbody.innerText.replace(/\t/g, ' ');
+                if(textToSpeak) {
+                    speakMaleText("Extracted meeting action items are: " + textToSpeak);
+                }
+            }
+        }
+
+        // Process Meeting Logic
+        async function processMeeting() {
+            stopVoice();
+            const title = document.getElementById('title').value || "Corporate Sync";
+            const transcript = document.getElementById('transcript').value;
+
+            if(!transcript || transcript.trim() === "") { 
+                alert("Please enter transcript text."); 
+                return; 
+            }
+
+            try {
+                const res = await fetch('/api/process-meeting', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ title, transcript })
+                });
+
+                const data = await res.json();
+                if(res.ok) {
+                    currentMeetingId = data.meeting_id;
+                    lastSpeechText = data.speech_text || "";
+                    displayResults(data);
+                    loadHistory();
+                } else {
+                    alert(data.error);
+                }
+            } catch(e) {
+                alert("Error connecting to server.");
+            }
+        }
+
+        function displayResults(data) {
+            document.getElementById('resultsCard').style.display = 'block';
+            document.getElementById('resTitle').innerText = "Actions for: " + data.title;
+            document.getElementById('pdfBtn').href = `/api/report/pdf/${data.meeting_id}`;
+            document.getElementById('excelBtn').href = `/api/report/excel/${data.meeting_id}`;
+
+            const tbody = document.getElementById('actionTableBody');
+            tbody.innerHTML = '';
+            data.tasks.forEach(t => {
+                tbody.innerHTML += `<tr>
+                    <td><span class="badge"><i class="fa-regular fa-user"></i> ${t.assignee}</span></td>
+                    <td>${t.task}</td>
+                    <td><i class="fa-regular fa-calendar-check" style="color:var(--accent);"></i> ${t.deadline}</td>
+                </tr>`;
+            });
+        }
+
+        // AI Chatbot Handler (FEMALE VOICE)
+        async function sendChatMessage() {
+            const input = document.getElementById('chatQuery');
+            const query = input.value.trim();
+            
+            if(!query) return;
+
+            if(!currentMeetingId) {
+                alert("Please process or select a meeting first from history.");
+                return;
+            }
+
+            const chatBox = document.getElementById('chatBox');
+            chatBox.innerHTML += `<div class="chat-msg user-msg"><b>You:</b> ${query}</div>`;
+            input.value = '';
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ meeting_id: currentMeetingId, query: query })
+                });
+                const data = await res.json();
+
+                chatBox.innerHTML += `<div class="chat-msg bot-msg"><b>AI Bot:</b> ${data.response}</div>`;
+                chatBox.scrollTop = chatBox.scrollHeight;
+
+                // TRIGGER FEMALE VOICE FOR CHATBOT
+                speakFemaleText(data.response);
+
+            } catch (err) {
+                chatBox.innerHTML += `<div class="chat-msg bot-msg"><b>AI Bot:</b> Could not reach backend AI engine.</div>`;
+            }
+        }
+
+        async function loadHistory() {
+            try {
+                const res = await fetch('/api/meetings');
+                const meetings = await res.json();
+                const container = document.getElementById('historyLogs');
+                container.innerHTML = '';
+
+                document.getElementById('selectAll').checked = false;
+
+                if(meetings.length === 0) {
+                    container.innerHTML = '<p style="color:var(--text-muted); font-size:0.9rem;">No previous meetings recorded yet.</p>';
+                    return;
+                }
+
+                meetings.forEach(m => {
+                    container.innerHTML += `
+                        <div class="history-item">
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                <input type="checkbox" class="meeting-checkbox" value="${m.id}" style="width:16px; height:16px; cursor:pointer;">
+                                <div>
+                                    <strong style="color:#fff; cursor:pointer;" onclick="selectMeetingFromHistory(${m.id})">${m.title}</strong> 
+                                    <span style="color:var(--text-muted); font-size:0.85rem; margin-left:8px;">(${m.created_at})</span> 
+                                    <span class="badge" style="margin-left:10px;">${m.task_count} Tasks</span>
+                                </div>
+                            </div>
+                            <div>
+                                <a class="history-link" href="/api/report/pdf/${m.id}" target="_blank"><i class="fa-solid fa-file-pdf"></i> PDF</a> 
+                                <a class="history-link" href="/api/report/excel/${m.id}" target="_blank"><i class="fa-solid fa-file-excel"></i> Excel</a>
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch(e) {
+                console.log(e);
+            }
+        }
+
+        function selectMeetingFromHistory(id) {
+            currentMeetingId = id;
+            const chatBox = document.getElementById('chatBox');
+            chatBox.innerHTML = `<div class="chat-msg bot-msg">Switched active session to Meeting ID ${id}. Ask me any question!</div>`;
+            document.getElementById('resultsCard').style.display = 'block';
+        }
+
+        function toggleSelectAll(source) {
+            const checkboxes = document.querySelectorAll('.meeting-checkbox');
+            checkboxes.forEach(cb => cb.checked = source.checked);
+        }
+
+        async function deleteSelected() {
+            const selectedCheckboxes = document.querySelectorAll('.meeting-checkbox:checked');
+            const selectedIds = Array.from(selectedCheckboxes).map(cb => parseInt(cb.value));
+
+            if(selectedIds.length === 0) {
+                alert("Kripya kam se kam ek meeting record mark karein.");
+                return;
+            }
+
+            if(confirm(`Can you delete this ${selectedIds.length} selected meeting log(s)?`)) {
+                const res = await fetch('/api/meetings/bulk-delete', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ ids: selectedIds })
+                });
+
+                if(res.ok) {
+                    loadHistory();
+                } else {
+                    alert("Delete karne me error aaya.");
+                }
+            }
+        }
+
+        loadHistory();
+    </script>
+</body>
+</html>
